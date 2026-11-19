@@ -89,18 +89,25 @@ class GeneMappingService:
             os.environ["TAIGA_TOKEN_DIR"] = token_dir
             logger.info("Using Taiga token from: %s", token_path)
 
+        # A configured mapping that fails to load is fatal. Clients (e.g.
+        # perturb-scuba) need it, and serving without it leaves the server up
+        # but useless. Raising aborts startup, so the process exits and its
+        # supervisor (systemd) retries until Taiga is reachable.
         try:
             from taigapy import create_taiga_client_v3
 
             tc = create_taiga_client_v3()
             df = tc.get(taiga_id)
-        except Exception:
-            logger.exception("Failed to load gene mapping from Taiga: %s", taiga_id)
-            # Keep the configured id so /health can distinguish "configured but
-            # failed to load" (taiga_id set, no entries) from "never configured".
-            return cls(taiga_id=taiga_id, entries={})
+        except Exception as exc:
+            raise RuntimeError(
+                f"Failed to load gene mapping from Taiga: {taiga_id}"
+            ) from exc
 
         entries = _entries_from_dataframe(df) if df is not None and not df.empty else {}
+        if not entries:
+            raise RuntimeError(
+                f"Gene mapping from Taiga is empty or unrecognized: {taiga_id}"
+            )
 
         logger.info("Loaded %d gene mappings from Taiga: %s", len(entries), taiga_id)
         return cls(taiga_id=taiga_id, entries=entries)

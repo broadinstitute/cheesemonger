@@ -35,11 +35,11 @@ def health(
     """Liveness and readiness check.
 
     Always returns `status: "ok"` if the process is up. The `gene_mapping` block
-    says whether the Taiga mapping loaded at startup. The server still starts if
-    Taiga is unavailable; `GET /gene_mappings` then returns `404`:
+    says whether a Taiga mapping is loaded. If one is configured and fails to
+    load, the server refuses to start, so it never runs with a configured
+    mapping missing:
 
-    - `loaded: false, taiga_id: ""` — no mapping configured.
-    - `loaded: false, taiga_id: "…"` — configured but failed to load (check logs / token).
+    - `loaded: false, taiga_id: ""` — no mapping configured; `GET /gene_mappings` returns `404`.
     - `loaded: true` — mapping is serving `entries` genes.
     """
     return HealthOut(

@@ -1,9 +1,14 @@
 """Unit tests for gene-mapping parsing (no network / no Taiga)."""
 
+import sys
+import types
+
 import numpy as np
 import pandas as pd
+import pytest
 
 from cheesemonger.services.gene_mappings import (
+    GeneMappingService,
     _entries_from_dataframe,
     _normalize_entrez,
 )
@@ -50,3 +55,35 @@ def test_entries_fallback_first_two_columns():
 
 def test_entries_from_empty_or_single_column():
     assert _entries_from_dataframe(pd.DataFrame({"only": [1, 2]})) == {}
+
+
+def _fake_taigapy(monkeypatch, get):
+    """Install a stand-in taigapy whose client.get is `get`."""
+    client = types.SimpleNamespace(get=get)
+    module = types.ModuleType("taigapy")
+    module.create_taiga_client_v3 = lambda: client
+    monkeypatch.setitem(sys.modules, "taigapy", module)
+
+
+def test_from_taiga_loads_entries(monkeypatch):
+    df = pd.DataFrame({"entrez_id": [1.0, 7157.0], "symbol": ["A1BG", "TP53"]})
+    _fake_taigapy(monkeypatch, lambda taiga_id: df)
+    svc = GeneMappingService.from_taiga("some.1/table")
+    assert svc.is_loaded
+    assert svc.entries == {"1": "A1BG", "7157": "TP53"}
+
+
+def test_from_taiga_raises_when_taiga_unreachable(monkeypatch):
+    def unreachable(taiga_id):
+        raise ConnectionError("taiga is down")
+
+    _fake_taigapy(monkeypatch, unreachable)
+    with pytest.raises(RuntimeError, match="Failed to load gene mapping"):
+        GeneMappingService.from_taiga("some.1/table")
+
+
+@pytest.mark.parametrize("df", [None, pd.DataFrame(), pd.DataFrame({"only": [1]})])
+def test_from_taiga_raises_when_mapping_empty(monkeypatch, df):
+    _fake_taigapy(monkeypatch, lambda taiga_id: df)
+    with pytest.raises(RuntimeError, match="empty or unrecognized"):
+        GeneMappingService.from_taiga("some.1/table")

@@ -26,8 +26,8 @@ def get_gene_mappings(
     translate symbols to IDs for `select` and IDs back to symbols in results.
     It does not change while the server runs, so fetch it once and cache it.
 
-    Returns `404` if no Taiga ID is configured or the mapping failed to load
-    (see `GET /health`).
+    Returns `404` if no Taiga ID is configured. A configured mapping that
+    fails to load stops the server from starting.
     """
     if not svc.is_loaded:
         raise HTTPException(
